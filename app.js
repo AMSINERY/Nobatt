@@ -45,7 +45,7 @@ async function api(a,b){
     if(!u){await sb.auth.signOut();throw Error('این حساب اجازه دسترسی ندارد')}
     return{user:u.name};
   }
-  if(a==='login'){const{error}=await sb.auth.signInWithPassword({email:b.email,password:b.password});if(error)throw Error('ایمیل یا رمز اشتباه است');return{}}
+  if(a==='login'){const{error}=await sb.auth.signInWithPassword({email:b.email,password:b.password});if(error)throw Error(error.message);return{}}
   if(a==='logout'){await sb.auth.signOut();return{}}
   if(a==='data'){
     const[customers,appts]=await Promise.all([all('customers'),all('appts')]);
