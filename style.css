@@ -24,3 +24,9 @@ dialog{border:0;border-radius:16px;padding:16px;width:min(560px,94vw);color:var(
 table{width:100%;border-collapse:collapse;background:var(--card)}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:start}
 #toast{position:fixed;top:10px;inset-inline:16px;margin:auto;max-width:420px;background:var(--ink);color:#fff;border-radius:10px;padding:8px 14px;display:none;z-index:9}
 .err{color:var(--bad);min-height:1.5em}
+
+.jd{display:flex;gap:6px;margin:6px 0;flex:1;justify-content:center}.jd select{flex:1;min-width:0}
+.call{display:inline-block;color:var(--acc)}.stats .full{grid-column:1/-1}
+button,input,select{min-height:42px}input[type=checkbox]{min-height:0;width:20px;height:20px;vertical-align:middle}
+input,select,textarea{font-size:16px}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1c1519;--card:#282025;--ink:#f3eaef;--mute:#b5a3ad;--line:#43353d;--acc:#b4477a;--ok:#63c995;--bad:#ff8a80}.call,nav button.on{color:#f08bbb}#toast{color:var(--bg)}}

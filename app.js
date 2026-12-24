@@ -23,6 +23,14 @@ function fromJ(str){
   for(let i=0;i<15;i++){const t=add(s,i),j=J(t);if(j.y===y&&j.m===mo&&j.d===d)return t}
   return null;
 }
+const fa=n=>String(n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
+const sel=(name,from,to,v,text=fa)=>`<select name="${name}" data-jd>${Array.from({length:to-from+1},(_,i)=>from+i).map(x=>`<option value="${x}" ${x===v?'selected':''}>${text(x)}</option>`).join('')}</select>`;
+const mlen=m=>m<=6?31:30;
+const jsel=s=>{const j=J(s);return`<div class="jd">${sel('jd',1,mlen(j.m),j.d)}${sel('jm',1,12,j.m,x=>MONTHS[x-1])}${sel('jy',Math.min(1403,j.y),Math.max(1408,j.y),j.y)}</div>`};
+// روز ۳۱ یا ۳۰ اسفند اگر وجود نداشته باشد، به روز قبل برمی‌گردد
+function pick(y,m,d){for(;d>0;d--){const s=fromJ(`${y}/${m}/${d}`);if(s)return s}}
+const debtors=()=>db.appts.filter(a=>a.debt>0&&a.status==='انجام شد');
+const sum=(l,k)=>l.reduce((t,a)=>t+a[k],0);
 let db={customers:[],appts:[]},me='',tab='day',day=iso(new Date()),query='',month=J(day),snapshot='';
 
 const sb=supabase.createClient(CONFIG.url,CONFIG.key);
@@ -45,7 +53,7 @@ async function api(a,b){
     if(!u){await sb.auth.signOut();throw Error('این حساب اجازه دسترسی ندارد')}
     return{user:u.name};
   }
-  if(a==='login'){const{error}=await sb.auth.signInWithPassword({email:b.email,password:b.password});if(error)throw Error(error.message);return{}}
+  if(a==='login'){const{error}=await sb.auth.signInWithPassword({email:b.email,password:b.password});if(error)throw Error(error.message==='Invalid login credentials'?'ایمیل یا رمز اشتباه است':error.message);return{}}
   if(a==='logout'){await sb.auth.signOut();return{}}
   if(a==='data'){
     const[customers,appts]=await Promise.all([all('customers'),all('appts')]);
@@ -70,7 +78,7 @@ async function api(a,b){
       const o=same.find(x=>x.id!==b.id&&busy.includes(x.status)&&x.start<b.end&&x.end>b.start);
       if(o)return{conflict:`تداخل با وقت «${cust(o.customer_id).name}» از ${o.start} تا ${o.end}`};
     }
-    const row={customer_id:b.customer_id,date:b.date,start:b.start,end:b.end,service:b.service,design:!!b.design,effect:!!b.effect,status:b.status,amount:b.amount,deposit:b.deposit,method:b.method,note:b.note};
+    const row={customer_id:b.customer_id,date:b.date,start:b.start,end:b.end,service:b.service,design:!!b.design,effect:!!b.effect,status:b.status,amount:b.amount,deposit:b.deposit,method:b.method,note:b.note,debt:b.status==='انجام شد'?b.debt:0};
     return{id:(await save('appts',row,b.id,b.version)).id};
   }
 }
@@ -94,7 +102,7 @@ function apptCard(a,withDate){
   const c=cust(a.customer_id),rest=a.amount-a.deposit;
   return`<div class="card" data-appt="${a.id}" tabindex="0"><div class="row between"><b>${esc(withDate?jstr(a.date):c.name)}</b><span dir="ltr">${a.start} – ${a.end}</span></div>
   <div class="row between"><span class="mute">${esc(a.service||'خدمت نامشخص')}${a.design?' + طراحی':''}${a.effect?' + افکت':''}</span><span class="tag ${a.status==='انجام شد'?'ok':a.status==='رزرو'?'':'bad'}">${a.status}</span></div>
-  ${a.amount?`<div class="mute">${num(a.amount)} تومان${a.status==='رزرو'&&a.deposit?` · مانده ${num(rest)}`:''}</div>`:''}</div>`;
+  ${a.amount?`<div class="mute">${num(a.amount)} تومان${a.status==='رزرو'&&a.deposit?` · مانده ${num(rest)}`:''}</div>`:''}${a.debt>0&&a.status==='انجام شد'?`<div class="bad">بدهی: ${num(a.debt)} تومان</div>`:''}</div>`;
 }
 const views={
   day(){
@@ -104,19 +112,25 @@ const views={
     const list=db.appts.filter(a=>a.date===day);
     const j=J(day);
     return`<div class="row between"><button data-day="${add(day,-7)}">هفته قبل</button><button data-day="${iso(new Date())}">امروز</button><button data-day="${add(day,7)}">هفته بعد</button></div>
-    <h1>${WD[date(day).getDay()]}${[5,6].includes(date(day).getDay())?'':'‌شنبه'}، ${num(j.d)} ${MONTHS[j.m-1]}</h1><div class="week">${week}</div>
+    <div data-cal>${jsel(day)}</div><h1>${WD[date(day).getDay()]}${[5,6].includes(date(day).getDay())?'':'‌شنبه'}، ${num(j.d)} ${MONTHS[j.m-1]}</h1><div class="week">${week}</div>
     <p><button class="primary" data-new="appt">+ وقت جدید</button></p>${list.map(a=>apptCard(a)).join('')||'<p class="mute">وقتی برای این روز ثبت نشده است.</p>'}`;
   },
   customers(){
     return`<h1>مشتریان</h1><div class="row"><input id="q" placeholder="جستجوی نام یا موبایل" value="${esc(query)}"></div><p><button class="primary" data-new="customer">+ مشتری جدید</button></p><div id="list">${custList()}</div>`;
+  },
+  debts(){
+    const g={};debtors().forEach(a=>(g[a.customer_id]??=[]).push(a));
+    return`<h1>بدهی‌ها</h1><div class="stats"><div class="full">جمع طلب (تومان)<b>${num(sum(debtors(),'debt'))}</b></div></div>`+
+    (Object.entries(g).map(([id,l])=>{const c=cust(id);return`<h2>${esc(c.name)}: ${num(sum(l,'debt'))} تومان</h2><a class="call" href="tel:${esc(c.phone)}">تماس با ${esc(c.phone)}</a>`+
+      l.map(a=>apptCard(a,true)+`<button data-settle="${a.id}">تسویه شد</button>`).join('')}).join('')||'<p class="mute">کسی بدهکار نیست.</p>');
   },
   report(){
     const rows=db.appts.filter(a=>{const j=J(a.date);return j.y===month.y&&j.m===month.m});
     const done=rows.filter(a=>a.status==='انجام شد'),total=done.reduce((s,a)=>s+a.amount,0),people=new Set(done.map(a=>a.customer_id)).size;
     const group=(key,title)=>{const g={};done.forEach(a=>{const k=a[key]||'نامشخص';g[k]??=[0,0];g[k][0]++;g[k][1]+=a.amount});
       return`<h2>${title}</h2><table><tr><th>${title}</th><th>تعداد</th><th>تومان</th></tr>${Object.entries(g).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${num(v[0])}</td><td>${num(v[1])}</td></tr>`).join('')}</table>`};
-    return`<div class="row between"><button data-month="-1">ماه قبل</button><h1>${MONTHS[month.m-1]} ${String(month.y).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])}</h1><button data-month="1">ماه بعد</button></div>
-    <div class="stats"><div>درآمد (تومان)<b>${num(total)}</b></div><div>خدمات انجام‌شده<b>${num(done.length)}</b></div><div>تعداد مشتری<b>${num(people)}</b></div><div>میانگین هر مشتری<b>${num(people?Math.round(total/people):0)}</b></div></div>
+    return`<div class="row between"><button data-month="-1">ماه قبل</button><div class="jd" data-rep>${sel('jm',1,12,month.m,x=>MONTHS[x-1])}${sel('jy',Math.min(1403,month.y),Math.max(1408,month.y),month.y)}</div><button data-month="1">ماه بعد</button></div>
+    <div class="stats"><div>درآمد (تومان)<b>${num(total)}</b></div><div>از این، پرداخت‌نشده<b>${num(sum(done,'debt'))}</b></div><div>خدمات انجام‌شده<b>${num(done.length)}</b></div><div>تعداد مشتری<b>${num(people)}</b></div><div>میانگین هر مشتری<b>${num(people?Math.round(total/people):0)}</b></div></div>
     ${group('service','خدمت')}${group('method','روش پرداخت')}
     <p class="row"><button data-csv>دریافت خروجی اکسل وقت‌ها</button><button data-logout>خروج</button></p>`;
   }
@@ -129,7 +143,7 @@ function custList(){
 }
 function render(){
   if(!me)return;
-  $('#app').innerHTML=`<div class="mute">کاربر: ${esc(me)}</div>${views[tab]()}<nav>${[['day','تقویم'],['customers','مشتریان'],['report','گزارش']].map(([k,t])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${t}</button>`).join('')}</nav>`;
+  $('#app').innerHTML=`<div class="mute">کاربر: ${esc(me)}</div>${views[tab]()}<nav>${[['day','تقویم'],['customers','مشتریان'],['debts','بدهی‌ها'],['report','گزارش']].map(([k,t])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${t}</button>`).join('')}</nav>`;
 }
 
 const opts=(list,v,empty)=>(empty!==undefined?`<option value="">${empty}</option>`:'')+list.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
@@ -160,24 +174,28 @@ function apptForm(a){
   const f=open(a.id?'ویرایش وقت':'وقت جدید',
     `<label class="full">مشتری (نام یا موبایل را بنویسید و انتخاب کنید)<input name="who" list="cl" autocomplete="off" required value="${a.customer_id?esc(label(cust(a.customer_id))):''}"><datalist id="cl">${db.customers.map(c=>`<option value="${esc(label(c))}">`).join('')}</datalist></label>
     <button type="button" class="full" data-addc>+ مشتری جدید</button>`+
-    inp('تاریخ (شمسی)','jdate',jstr(a.date),'required dir="ltr"')+`<label>وضعیت<select name="status">${opts(STATUSES,a.status)}</select></label>`+
+    `<div class="full"><span class="mute">تاریخ</span>${jsel(a.date)}</div>`+`<label>وضعیت<select name="status">${opts(STATUSES,a.status)}</select></label>`+
     inp('شروع','start',a.start,'type="time" required')+inp('پایان','end',a.end,'type="time" required')+
     `<label>خدمت<select name="service">${opts(SERVICES,a.service,'—')}</select></label><label>روش پرداخت<select name="method">${opts(METHODS,a.method,'—')}</select></label>`+
     inp('مبلغ کل (تومان)','amount',a.amount||'','inputmode="numeric" dir="ltr"')+inp('بیعانه (تومان)','deposit',a.deposit||'','inputmode="numeric" dir="ltr"')+
+    inp('پرداخت‌نشده (بدهی)','debt',a.debt||'','inputmode="numeric" dir="ltr" placeholder="۰ یعنی تسویه"')+`<button type="button" data-all>کل مبلغ پرداخت نشده</button>`+
     `<label><input type="checkbox" name="design" ${a.design?'checked':''}> طراحی</label><label><input type="checkbox" name="effect" ${a.effect?'checked':''}> افکت</label>
     <label class="full">توضیحات<textarea name="note" rows="2">${esc(a.note)}</textarea></label>`+(a.by_name?`<div class="full mute">آخرین تغییر: ${esc(a.by_name)}</div>`:''),
     a.id&&{type:'appt',id:a.id});
   $('[data-addc]',f).onclick=()=>{
     const keep=Object.fromEntries(new FormData(f));
-    const draft={...a,...keep,date:fromJ(keep.jdate)||a.date,design:!!keep.design,effect:!!keep.effect};
+    const draft={...a,...keep,date:pick(+keep.jy,+keep.jm,+keep.jd)||a.date,design:!!keep.design,effect:!!keep.effect};
     customerForm({},id=>apptForm({...draft,customer_id:id}));
   };
+  $('[data-all]',f).onclick=()=>{f.debt.value=f.amount.value};
+  f.start.onchange=()=>{const[h,m]=f.start.value.split(':');if(h)f.end.value=String(Math.min(+h+2,23)).padStart(2,'0')+':'+m};
   submit(f,async v=>{
     const c=db.customers.find(c=>label(c)===v.who.trim());
     if(!c)throw Error('مشتری را از فهرست انتخاب کنید یا «مشتری جدید» را بزنید');
-    const d=fromJ(v.jdate);if(!d)throw Error('تاریخ را به شکل 1405/10/03 بنویسید');
+    const d=pick(+v.jy,+v.jm,+v.jd);if(!d)throw Error('تاریخ نامعتبر است');
     const money=x=>{const t=en(x).replace(/[,٬،\s]/g,'');if(t&&!/^\d+$/.test(t))throw Error('مبلغ فقط عدد باشد');return+t};
-    const body={...v,id:a.id,version:a.version,customer_id:c.id,date:d,amount:money(v.amount),deposit:money(v.deposit)};
+    const body={...v,id:a.id,version:a.version,customer_id:c.id,date:d,amount:money(v.amount),deposit:money(v.deposit),debt:money(v.debt)};
+    if(body.debt>body.amount)throw Error('بدهی نمی‌تواند از مبلغ کل بیشتر باشد');
     let r=await api('appt',body);
     if(r.conflict){if(!confirm(r.conflict+'\nبا این حال ثبت شود؟'))return;r=await api('appt',{...body,force:true})}
     $('#dlg').close();day=d;await load(true);toast('ذخیره شد');
@@ -185,14 +203,14 @@ function apptForm(a){
 }
 function csv(){
   const cell=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
-  const rows=[['تاریخ','شروع','پایان','نام','موبایل','خدمت','طراحی','افکت','وضعیت','مبلغ','بیعانه','روش پرداخت','توضیحات'],
-    ...db.appts.map(a=>{const c=cust(a.customer_id);return[jstr(a.date),a.start,a.end,c.name,'\t'+c.phone,a.service,a.design?'بله':'',a.effect?'بله':'',a.status,a.amount,a.deposit,a.method,a.note]})];
+  const rows=[['تاریخ','شروع','پایان','نام','موبایل','خدمت','طراحی','افکت','وضعیت','مبلغ','بیعانه','بدهی','روش پرداخت','توضیحات'],
+    ...db.appts.map(a=>{const c=cust(a.customer_id);return[jstr(a.date),a.start,a.end,c.name,'\t'+c.phone,a.service,a.design?'بله':'',a.effect?'بله':'',a.status,a.amount,a.deposit,a.debt,a.method,a.note]})];
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'}));
   link.download='nobat-'+iso(new Date())+'.csv';link.click();
 }
 document.addEventListener('click',async e=>{
-  const t=e.target.closest('[data-tab],[data-day],[data-month],[data-new],[data-appt],[data-cust],[data-csv],[data-logout]');if(!t)return;
+  const t=e.target.closest('[data-tab],[data-day],[data-month],[data-new],[data-appt],[data-cust],[data-csv],[data-logout],[data-settle]');if(!t)return;
   const d=t.dataset;
   if(d.tab){tab=d.tab;render()}
   else if(d.day){day=d.day;render()}
@@ -201,6 +219,11 @@ document.addEventListener('click',async e=>{
   else if(d.new==='customer')customerForm();
   else if(d.appt)apptForm(db.appts.find(a=>a.id==d.appt));
   else if(d.cust)customerForm(db.customers.find(c=>c.id==d.cust));
+  else if(d.settle){
+    const a=db.appts.find(a=>a.id==d.settle);
+    if(!confirm(`بدهی ${num(a.debt)} تومان تسویه شد؟`))return;
+    try{await save('appts',{debt:0},a.id,a.version);await load(true);toast('تسویه شد')}catch(x){toast(x.message)}
+  }
   else if('csv'in d)csv();
   else if('logout'in d){await api('logout',{});me='';loginView()}
 });
@@ -208,8 +231,15 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.c
 document.addEventListener('input',e=>{if(e.target.id==='q'){query=e.target.value;$('#list').innerHTML=custList()}});
 async function start(){
   try{const s=await api('status');if(!s.user)return loginView();me=s.user;await load(true)}
-  catch(x){if(!$('#app form'))$('#app').textContent=x.message}
+  catch(x){const e=$('#app .err');if(e)e.textContent=x.message;else $('#app').textContent=x.message}
 }
+document.addEventListener('change',e=>{
+  const box=e.target.closest('.jd');if(!box)return;
+  const v=n=>+$(`[name=${n}]`,box).value;
+  if(box.matches('[data-rep]')){month={y:v('jy'),m:v('jm')};render()}
+  else if(box.parentElement.matches('[data-cal]')){day=pick(v('jy'),v('jm'),v('jd'))||day;render()}
+  else{const s=pick(v('jy'),v('jm'),v('jd'));if(s)box.outerHTML=jsel(s)}
+});
 // دریافت تغییرات نفر دیگر
-setInterval(()=>{if(me&&!$('#dlg').open&&document.activeElement?.id!=='q'&&!document.hidden)load().catch(()=>{})},10000);
+setInterval(()=>{if(me&&!$('#dlg').open&&document.activeElement?.tagName!=='SELECT'&&document.activeElement?.id!=='q'&&!document.hidden)load().catch(()=>{})},10000);
 start();
