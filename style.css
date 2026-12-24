@@ -33,3 +33,7 @@ input,select,textarea{font-size:16px}
 
 dialog{max-height:92dvh;padding-bottom:0}dialog form>.row.between{position:sticky;bottom:0;background:var(--card);padding:10px 0;border-top:1px solid var(--line);z-index:1}
 dialog{background:var(--card)}details summary{cursor:pointer;padding:8px 0;color:var(--acc)}.found{display:grid;gap:4px}.found:empty{display:none}
+
+.hero{background:var(--acc);color:#fff;border-radius:16px;padding:16px;margin:10px 0;text-align:center}.hero b{display:block;font-size:32px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 14px 12px;margin-top:12px}
+.bar{margin:8px 0}.bar i{display:block;height:8px;background:var(--acc);border-radius:8px}

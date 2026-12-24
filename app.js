@@ -57,6 +57,7 @@ async function api(a,b){
   if(a==='logout'){await sb.auth.signOut();return{}}
   if(a==='data'){
     const[customers,appts]=await Promise.all([all('customers'),all('appts')]);
+    customers.forEach(c=>c.phone||='');
     customers.sort((x,y)=>x.name.localeCompare(y.name,'fa'));
     appts.sort((x,y)=>(x.date+x.start).localeCompare(y.date+y.start));
     return{customers,appts};
@@ -125,13 +126,24 @@ const views={
       l.map(a=>apptCard(a,true)+`<button data-settle="${a.id}">تسویه شد</button>`).join('')}).join('')||'<p class="mute">کسی بدهکار نیست.</p>');
   },
   report(){
-    const rows=db.appts.filter(a=>{const j=J(a.date);return j.y===month.y&&j.m===month.m});
-    const done=rows.filter(a=>a.status==='انجام شد'),total=done.reduce((s,a)=>s+a.amount,0),people=new Set(done.map(a=>a.customer_id)).size;
-    const group=(key,title)=>{const g={};done.forEach(a=>{const k=a[key]||'نامشخص';g[k]??=[0,0];g[k][0]++;g[k][1]+=a.amount});
-      return`<h2>${title}</h2><table><tr><th>${title}</th><th>تعداد</th><th>تومان</th></tr>${Object.entries(g).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${num(v[0])}</td><td>${num(v[1])}</td></tr>`).join('')}</table>`};
-    return`<div class="row between"><button data-month="-1">ماه قبل</button><div class="jd" data-rep>${sel('jm',1,12,month.m,x=>MONTHS[x-1])}${sel('jy',Math.min(1403,month.y),Math.max(1408,month.y),month.y)}</div><button data-month="1">ماه بعد</button></div>
-    <div class="stats"><div>درآمد (تومان)<b>${num(total)}</b></div><div>از این، پرداخت‌نشده<b>${num(sum(done,'debt'))}</b></div><div>خدمات انجام‌شده<b>${num(done.length)}</b></div><div>تعداد مشتری<b>${num(people)}</b></div><div>میانگین هر مشتری<b>${num(people?Math.round(total/people):0)}</b></div></div>
-    ${group('service','خدمت')}${group('method','روش پرداخت')}
+    const inM=(a,y,m)=>{const j=J(a.date);return j.y===y&&j.m===m};
+    const done=db.appts.filter(a=>a.status==='انجام شد');
+    const rows=db.appts.filter(a=>inM(a,month.y,month.m)),list=rows.filter(a=>a.status==='انجام شد');
+    const total=sum(list,'amount'),debt=sum(list,'debt'),people=new Set(list.map(a=>a.customer_id));
+    const pm=month.m===1?12:month.m-1,py=month.m===1?month.y-1:month.y;
+    const prev=sum(done.filter(a=>inM(a,py,pm)),'amount'),diff=prev?Math.round((total-prev)/prev*100):null;
+    const first={};done.forEach(a=>first[a.customer_id]??=a.date);
+    const fresh=[...people].filter(id=>inM({date:first[id]},month.y,month.m)).length;
+    const bar=(label,value,max,extra='')=>`<div class="bar"><div class="row between"><span>${esc(label)}</span><b>${num(value)}</b></div><i style="width:${max?value/max*100:0}%"></i>${extra?`<small class="mute">${extra}</small>`:''}</div>`;
+    const group=(key,title,name=k=>k||'نامشخص',limit=20)=>{const g={};list.forEach(a=>{const k=a[key]||'';g[k]??=[0,0];g[k][0]++;g[k][1]+=a.amount});
+      const l=Object.entries(g).sort((x,y)=>y[1][1]-x[1][1]).slice(0,limit);
+      return`<section class="panel"><h2>${title}</h2>${l.map(([k,v])=>bar(name(k),v[1],l[0][1][1],`${num(v[0])} مراجعه، ${num(Math.round(v[1]/total*100))}٪ درآمد`)).join('')||'<p class="mute">در این ماه کار انجام‌شده‌ای ثبت نشده است.</p>'}</section>`};
+    const year=MONTHS.map((_,i)=>sum(done.filter(a=>inM(a,month.y,i+1)),'amount')),max=Math.max(...year);
+    return`<h1>گزارش</h1><div class="row"><button data-month="-1">ماه قبل</button><div class="jd" data-rep>${sel('jm',1,12,month.m,x=>MONTHS[x-1])}${sel('jy',Math.min(1403,month.y),Math.max(1408,month.y),month.y)}</div><button data-month="1">ماه بعد</button></div>
+    <div class="hero"><span>درآمد ${MONTHS[month.m-1]} (تومان)</span><b>${num(total)}</b><span>${diff===null?'ماه قبل درآمدی ثبت نشده':`${num(Math.abs(diff))}٪ ${diff<0?'کمتر':'بیشتر'} از ${MONTHS[pm-1]}`}</span></div>
+    <div class="stats"><div>دریافت‌شده<b>${num(total-debt)}</b></div><div>پرداخت‌نشده<b class="bad">${num(debt)}</b></div><div>مراجعه<b>${num(list.length)}</b></div><div>مشتری (جدید)<b>${num(people.size)} (${num(fresh)})</b></div><div>میانگین هر مراجعه<b>${num(list.length?Math.round(total/list.length):0)}</b></div><div>لغو یا نیامدن<b>${num(rows.filter(a=>['لغو','نیامد'].includes(a.status)).length)}</b></div></div>
+    <section class="panel"><h2>درآمد سال ${fa(month.y)}: ${num(year.reduce((x,y)=>x+y,0))} تومان</h2>${year.map((v,i)=>bar(MONTHS[i],v,max)).join('')}</section>
+    ${group('service','خدمات')}${group('method','روش پرداخت')}${group('customer_id','پنج مشتری برتر ماه',k=>cust(+k).name,5)}
     <p class="row"><button data-csv>پشتیبان وقت‌ها</button><button data-csv="c">پشتیبان مشتریان</button><button data-logout>خروج</button></p>`;
   }
 };
@@ -177,8 +189,8 @@ function apptForm(a){
     `<div class="full"><span class="mute">تاریخ</span>${jsel(a.date)}</div>`+`<label>وضعیت<select name="status">${opts(STATUSES,a.status)}</select></label>`+
     inp('شروع','start',a.start,'type="time" required')+inp('پایان','end',a.end,'type="time" required')+
     `<label>خدمت<select name="service">${opts(SERVICES,a.service,'—')}</select></label><details class="full" ${a.status==='انجام شد'||a.amount?'open':''}><summary>مبلغ و پرداخت</summary><div class="grid"><label>روش پرداخت<select name="method">${opts(METHODS,a.method,'—')}</select></label>`+
-    inp('مبلغ کل (تومان)','amount',a.amount||'','inputmode="numeric" dir="ltr"')+inp('بیعانه (تومان)','deposit',a.deposit||'','inputmode="numeric" dir="ltr"')+
-    inp('پرداخت‌نشده (بدهی)','debt',a.debt||'','inputmode="numeric" dir="ltr" placeholder="۰ یعنی تسویه"')+`<button type="button" class="full" data-all>هیچ مبلغی پرداخت نشده</button></div></details>`+
+    inp('مبلغ کل (تومان)','amount',a.amount?num(a.amount):'','data-money inputmode="numeric" dir="ltr"')+inp('بیعانه (تومان)','deposit',a.deposit?num(a.deposit):'','data-money inputmode="numeric" dir="ltr"')+
+    inp('پرداخت‌نشده (بدهی)','debt',a.debt?num(a.debt):'','data-money inputmode="numeric" dir="ltr" placeholder="۰ یعنی تسویه"')+`<button type="button" class="full" data-all>هیچ مبلغی پرداخت نشده</button></div></details>`+
     `<label><input type="checkbox" name="design" ${a.design?'checked':''}> طراحی</label><label><input type="checkbox" name="effect" ${a.effect?'checked':''}> افکت</label>
     <label class="full">توضیحات<textarea name="note" rows="2">${esc(a.note)}</textarea></label>`+(a.by_name?`<div class="full mute">آخرین تغییر: ${esc(a.by_name)}</div>`:''),
     a.id&&{type:'appt',id:a.id});
@@ -236,7 +248,9 @@ document.addEventListener('click',async e=>{
   else if('logout'in d){await api('logout',{});me='';loginView()}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.card[tabindex]'))e.target.click()});
-document.addEventListener('input',e=>{if(e.target.id==='q'){query=e.target.value;$('#list').innerHTML=custList()}});
+document.addEventListener('input',e=>{
+  if(e.target.matches('[data-money]')){const d=en(e.target.value).replace(/\D/g,'');e.target.value=d?num(d):''}
+if(e.target.id==='q'){query=e.target.value;$('#list').innerHTML=custList()}});
 async function start(){
   try{const s=await api('status');if(!s.user)return loginView();me=s.user;await load(true)}
   catch(x){const e=$('#app .err');if(e)e.textContent=x.message;else $('#app').textContent=x.message}
