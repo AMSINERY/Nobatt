@@ -30,3 +30,6 @@ table{width:100%;border-collapse:collapse;background:var(--card)}td,th{border-bo
 button,input,select{min-height:42px}input[type=checkbox]{min-height:0;width:20px;height:20px;vertical-align:middle}
 input,select,textarea{font-size:16px}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1c1519;--card:#282025;--ink:#f3eaef;--mute:#b5a3ad;--line:#43353d;--acc:#b4477a;--ok:#63c995;--bad:#ff8a80}.call,nav button.on{color:#f08bbb}#toast{color:var(--bg)}}
+
+dialog{max-height:92dvh;padding-bottom:0}dialog form>.row.between{position:sticky;bottom:0;background:var(--card);padding:10px 0;border-top:1px solid var(--line);z-index:1}
+dialog{background:var(--card)}details summary{cursor:pointer;padding:8px 0;color:var(--acc)}.found{display:grid;gap:4px}.found:empty{display:none}

@@ -132,7 +132,7 @@ const views={
     return`<div class="row between"><button data-month="-1">ماه قبل</button><div class="jd" data-rep>${sel('jm',1,12,month.m,x=>MONTHS[x-1])}${sel('jy',Math.min(1403,month.y),Math.max(1408,month.y),month.y)}</div><button data-month="1">ماه بعد</button></div>
     <div class="stats"><div>درآمد (تومان)<b>${num(total)}</b></div><div>از این، پرداخت‌نشده<b>${num(sum(done,'debt'))}</b></div><div>خدمات انجام‌شده<b>${num(done.length)}</b></div><div>تعداد مشتری<b>${num(people)}</b></div><div>میانگین هر مشتری<b>${num(people?Math.round(total/people):0)}</b></div></div>
     ${group('service','خدمت')}${group('method','روش پرداخت')}
-    <p class="row"><button data-csv>دریافت خروجی اکسل وقت‌ها</button><button data-logout>خروج</button></p>`;
+    <p class="row"><button data-csv>پشتیبان وقت‌ها</button><button data-csv="c">پشتیبان مشتریان</button><button data-logout>خروج</button></p>`;
   }
 };
 function custList(){
@@ -172,13 +172,13 @@ function apptForm(a){
   a??={date:day,start:'11:00',end:'13:00',status:'رزرو'};
   const label=c=>`${c.name} - ${c.phone}`;
   const f=open(a.id?'ویرایش وقت':'وقت جدید',
-    `<label class="full">مشتری (نام یا موبایل را بنویسید و انتخاب کنید)<input name="who" list="cl" autocomplete="off" required value="${a.customer_id?esc(label(cust(a.customer_id))):''}"><datalist id="cl">${db.customers.map(c=>`<option value="${esc(label(c))}">`).join('')}</datalist></label>
+    `<label class="full">مشتری<input name="who" autocomplete="off" placeholder="نام یا موبایل" value="${a.customer_id?esc(label(cust(a.customer_id))):''}"></label><input type="hidden" name="cid" value="${a.customer_id||''}"><div class="full found"></div>
     <button type="button" class="full" data-addc>+ مشتری جدید</button>`+
     `<div class="full"><span class="mute">تاریخ</span>${jsel(a.date)}</div>`+`<label>وضعیت<select name="status">${opts(STATUSES,a.status)}</select></label>`+
     inp('شروع','start',a.start,'type="time" required')+inp('پایان','end',a.end,'type="time" required')+
-    `<label>خدمت<select name="service">${opts(SERVICES,a.service,'—')}</select></label><label>روش پرداخت<select name="method">${opts(METHODS,a.method,'—')}</select></label>`+
+    `<label>خدمت<select name="service">${opts(SERVICES,a.service,'—')}</select></label><details class="full" ${a.status==='انجام شد'||a.amount?'open':''}><summary>مبلغ و پرداخت</summary><div class="grid"><label>روش پرداخت<select name="method">${opts(METHODS,a.method,'—')}</select></label>`+
     inp('مبلغ کل (تومان)','amount',a.amount||'','inputmode="numeric" dir="ltr"')+inp('بیعانه (تومان)','deposit',a.deposit||'','inputmode="numeric" dir="ltr"')+
-    inp('پرداخت‌نشده (بدهی)','debt',a.debt||'','inputmode="numeric" dir="ltr" placeholder="۰ یعنی تسویه"')+`<button type="button" data-all>کل مبلغ پرداخت نشده</button>`+
+    inp('پرداخت‌نشده (بدهی)','debt',a.debt||'','inputmode="numeric" dir="ltr" placeholder="۰ یعنی تسویه"')+`<button type="button" class="full" data-all>هیچ مبلغی پرداخت نشده</button></div></details>`+
     `<label><input type="checkbox" name="design" ${a.design?'checked':''}> طراحی</label><label><input type="checkbox" name="effect" ${a.effect?'checked':''}> افکت</label>
     <label class="full">توضیحات<textarea name="note" rows="2">${esc(a.note)}</textarea></label>`+(a.by_name?`<div class="full mute">آخرین تغییر: ${esc(a.by_name)}</div>`:''),
     a.id&&{type:'appt',id:a.id});
@@ -187,10 +187,16 @@ function apptForm(a){
     const draft={...a,...keep,date:pick(+keep.jy,+keep.jm,+keep.jd)||a.date,design:!!keep.design,effect:!!keep.effect};
     customerForm({},id=>apptForm({...draft,customer_id:id}));
   };
+  f.who.oninput=()=>{
+    f.cid.value='';const t=f.who.value.trim(),p=en(t);
+    $('.found',f).innerHTML=t?db.customers.filter(c=>c.name.includes(t)||c.phone.includes(p)).slice(0,5).map(c=>`<button type="button" data-pick="${c.id}">${esc(label(c))}</button>`).join('')||'<span class="mute">پیدا نشد. «مشتری جدید» را بزنید.</span>':'';
+  };
+  $('.found',f).onclick=e=>{const id=e.target.dataset.pick;if(!id)return;f.cid.value=id;f.who.value=label(cust(+id));$('.found',f).innerHTML=''};
+  f.status.addEventListener('change',()=>{if(f.status.value==='انجام شد')$('details',f).open=true});
   $('[data-all]',f).onclick=()=>{f.debt.value=f.amount.value};
   f.start.onchange=()=>{const[h,m]=f.start.value.split(':');if(h)f.end.value=String(Math.min(+h+2,23)).padStart(2,'0')+':'+m};
   submit(f,async v=>{
-    const c=db.customers.find(c=>label(c)===v.who.trim());
+    const c=db.customers.find(c=>c.id===+v.cid);
     if(!c)throw Error('مشتری را از فهرست انتخاب کنید یا «مشتری جدید» را بزنید');
     const d=pick(+v.jy,+v.jm,+v.jd);if(!d)throw Error('تاریخ نامعتبر است');
     const money=x=>{const t=en(x).replace(/[,٬،\s]/g,'');if(t&&!/^\d+$/.test(t))throw Error('مبلغ فقط عدد باشد');return+t};
@@ -201,13 +207,15 @@ function apptForm(a){
     $('#dlg').close();day=d;await load(true);toast('ذخیره شد');
   });
 }
-function csv(){
+function csv(customers){
   const cell=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
-  const rows=[['تاریخ','شروع','پایان','نام','موبایل','خدمت','طراحی','افکت','وضعیت','مبلغ','بیعانه','بدهی','روش پرداخت','توضیحات'],
+  let rows=[['تاریخ','شروع','پایان','نام','موبایل','خدمت','طراحی','افکت','وضعیت','مبلغ','بیعانه','بدهی','روش پرداخت','توضیحات'],
     ...db.appts.map(a=>{const c=cust(a.customer_id);return[jstr(a.date),a.start,a.end,c.name,'\t'+c.phone,a.service,a.design?'بله':'',a.effect?'بله':'',a.status,a.amount,a.deposit,a.debt,a.method,a.note]})];
+  if(customers)rows=[['نام','موبایل','تاریخ تولد','شغل','نحوه آشنایی','معرف','وضعیت','توضیحات'],
+    ...db.customers.map(c=>[c.name,'\t'+c.phone,c.birth,c.job,c.source,c.referrer_id?cust(c.referrer_id).name:'',c.rating,c.note])];
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'}));
-  link.download='nobat-'+iso(new Date())+'.csv';link.click();
+  link.download=(customers?'customers-':'appointments-')+iso(new Date())+'.csv';link.click();
 }
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab],[data-day],[data-month],[data-new],[data-appt],[data-cust],[data-csv],[data-logout],[data-settle]');if(!t)return;
@@ -224,7 +232,7 @@ document.addEventListener('click',async e=>{
     if(!confirm(`بدهی ${num(a.debt)} تومان تسویه شد؟`))return;
     try{await save('appts',{debt:0},a.id,a.version);await load(true);toast('تسویه شد')}catch(x){toast(x.message)}
   }
-  else if('csv'in d)csv();
+  else if('csv'in d)csv(d.csv==='c');
   else if('logout'in d){await api('logout',{});me='';loginView()}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.card[tabindex]'))e.target.click()});
@@ -240,6 +248,17 @@ document.addEventListener('change',e=>{
   else if(box.parentElement.matches('[data-cal]')){day=pick(v('jy'),v('jm'),v('jd'))||day;render()}
   else{const s=pick(v('jy'),v('jm'),v('jd'));if(s)box.outerHTML=jsel(s)}
 });
-// دریافت تغییرات نفر دیگر
-setInterval(()=>{if(me&&!$('#dlg').open&&document.activeElement?.tagName!=='SELECT'&&document.activeElement?.id!=='q'&&!document.hidden)load().catch(()=>{})},10000);
+// دریافت تغییرات نفر دیگر: فقط وقتی چیزی عوض شده
+let dirty=false,timer;
+function refresh(){
+  dirty=true;clearTimeout(timer);
+  timer=setTimeout(()=>{
+    if(!me||$('#dlg').open||document.hidden||['q','SELECT'].some(x=>document.activeElement?.id===x||document.activeElement?.tagName===x))return;
+    dirty=false;load().catch(()=>{dirty=true});
+  },600);
+}
+sb.channel('changes').on('postgres_changes',{event:'*',schema:'public'},refresh).subscribe();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+setInterval(()=>{if(dirty)refresh()},3000);
+setInterval(refresh,300000);
 start();
