@@ -91,7 +91,7 @@ async function load(force){
 const cust=id=>db.customers.find(c=>c.id==id)||{name:'؟',phone:''};
 
 function loginView(){
-  $('#app').innerHTML=`<h1>ورود</h1><form class="card"><label>ایمیل<input name="email" type="email" autocomplete="username" dir="ltr" required></label><label>رمز<input name="password" type="password" autocomplete="current-password" required></label><p class="err"></p><button class="primary">ورود</button></form>`;
+  $('#app').innerHTML=`<div class="brand"><img src="icon.svg" alt=""><h1>دفتر نوبت</h1></div><form class="card"><label>ایمیل<input name="email" type="email" autocomplete="username" dir="ltr" required></label><label>رمز<input name="password" type="password" autocomplete="current-password" required></label><p class="err"></p><button class="primary">ورود</button></form>`;
   submit($('#app form'),async f=>{await api('login',f);await start()});
 }
 function submit(form,fn){
@@ -155,7 +155,7 @@ function custList(){
 }
 function render(){
   if(!me)return;
-  $('#app').innerHTML=`<div class="mute">کاربر: ${esc(me)}</div>${views[tab]()}<nav>${[['day','تقویم'],['customers','مشتریان'],['debts','بدهی‌ها'],['report','گزارش']].map(([k,t])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${t}</button>`).join('')}</nav>`;
+  $('#app').innerHTML=`<div class="row between"><span class="brand small"><img src="icon.svg" alt=""><b>دفتر نوبت</b></span><span class="mute">کاربر: ${esc(me)}</span></div>${views[tab]()}<nav>${[['day','تقویم'],['customers','مشتریان'],['debts','بدهی‌ها'],['report','گزارش']].map(([k,t])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${t}</button>`).join('')}</nav>`;
 }
 
 const opts=(list,v,empty)=>(empty!==undefined?`<option value="">${empty}</option>`:'')+list.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');

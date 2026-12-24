@@ -37,3 +37,5 @@ dialog{background:var(--card)}details summary{cursor:pointer;padding:8px 0;color
 .hero{background:var(--acc);color:#fff;border-radius:16px;padding:16px;margin:10px 0;text-align:center}.hero b{display:block;font-size:32px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 14px 12px;margin-top:12px}
 .bar{margin:8px 0}.bar i{display:block;height:8px;background:var(--acc);border-radius:8px}
+.brand{text-align:center;margin-top:24px}.brand img{width:96px;border-radius:22px}
+.brand.small{display:flex;gap:8px;align-items:center;margin:0 0 8px}.brand.small img{width:32px;border-radius:8px}
